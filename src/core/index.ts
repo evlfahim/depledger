@@ -11,6 +11,7 @@ export * from './ledger.js';
 export * from './toml.js';
 export * from './scanners.js';
 export * from './adapters.js';
+export * from './changelog.js';
 export * from './live.js';
 export * from './cache.js';
 export * from './caching.js';
