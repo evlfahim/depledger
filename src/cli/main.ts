@@ -25,6 +25,15 @@ import {
   type ReasonFinding,
 } from '../core/reasons.js';
 import { renderReport } from '../core/report.js';
+import {
+  PlanError,
+  buildPlan,
+  parsePlan,
+  serializePlan,
+  verifyPlanDigest,
+} from '../core/planner.js';
+import { diffChangelog, parseChangelog } from '../core/changelog.js';
+import type { ChangelogDiff } from '../core/changelog.js';
 
 /** Default ledger location relative to the working directory. */
 export const DEFAULT_LEDGER_PATH = join('.depledger', 'ledger.jsonl');
@@ -150,6 +159,109 @@ export function buildProgram(): Command {
         }
       }
       process.exitCode = result.hasUnexplainedPins ? 1 : 0;
+    });
+
+  const bump = program
+    .command('bump')
+    .description('plan (and later apply) a version bump for a pinned package');
+
+  bump
+    .command('plan <pkg>')
+    .description('write a dry-run plan file with diff, risk, changelog summary and rollback command')
+    .requiredOption('--to <ver>', 'target version')
+    .requiredOption('--out <path>', 'path to write the plan file (JSON)')
+    .option('--now <iso>', 'ISO-8601 timestamp recorded as the plan creation time')
+    .option('--ecosystem <name>', 'ecosystem of the package (default: npm)')
+    .option('--verify <cmd>', 'shell command that verifies the bump (e.g. "npm test")')
+    .option('--rollback <cmd>', 'shell command that reverts the bump')
+    .option(
+      '--changelog <path>',
+      'path to a CHANGELOG markdown file used for the changelog summary',
+    )
+    .action(async (pkg: string, _opts: unknown, cmd: Command) => {
+      const g = globalOpts(cmd);
+      const o = cmd.opts() as {
+        to: string;
+        out: string;
+        now?: string;
+        ecosystem?: string;
+        verify?: string;
+        rollback?: string;
+        changelog?: string;
+      };
+      try {
+        const ledger = await loadLedger(g.ledger);
+        const now = o.now ?? nowIso();
+
+        let changelog: ChangelogDiff | null = null;
+        if (o.changelog !== undefined) {
+          const text = await readFile(o.changelog, 'utf8');
+          const state = ledger.index().get(pkg);
+          const from = state?.currentVersion;
+          if (from !== undefined && from !== null) {
+            changelog = diffChangelog(parseChangelog(text), from, o.to);
+          }
+        }
+
+        const plan = buildPlan(ledger, {
+          pkg,
+          to: o.to,
+          now,
+          ...(o.ecosystem !== undefined ? { ecosystem: o.ecosystem } : {}),
+          ...(o.verify !== undefined ? { verifyCommand: o.verify } : {}),
+          ...(o.rollback !== undefined ? { rollbackCommand: o.rollback } : {}),
+          changelog,
+        });
+
+        await mkdir(dirname(o.out), { recursive: true });
+        await writeFile(o.out, serializePlan(plan), 'utf8');
+
+        if (g.json) {
+          process.stdout.write(`${JSON.stringify(plan)}\n`);
+        } else {
+          console.log(
+            `Plan ${plan.planDigest}: ${pkg} ${plan.diff.from} -> ${plan.diff.to} (${plan.diff.bump} bump), risk ${plan.risk.band} (${plan.risk.score})`,
+          );
+          console.log(`Plan written to ${o.out}`);
+          console.log(`Rollback: ${plan.rollbackCommand}`);
+        }
+      } catch (err) {
+        if (err instanceof PlanError) {
+          fail(g, err.message);
+          return;
+        }
+        throw err;
+      }
+    });
+
+  bump
+    .command('show <plan-file>')
+    .description('verify and print an existing plan file (digest check included)')
+    .action(async (planFile: string, _opts: unknown, cmd: Command) => {
+      const g = globalOpts(cmd);
+      try {
+        const text = await readFile(planFile, 'utf8');
+        const plan = parsePlan(text);
+        const intact = verifyPlanDigest(plan);
+        if (g.json) {
+          process.stdout.write(
+            `${JSON.stringify({ ...plan, digestIntact: intact })}\n`,
+          );
+        } else {
+          console.log(
+            `Plan ${plan.planDigest}: ${plan.diff.pkg} ${plan.diff.from} -> ${plan.diff.to}, risk ${plan.risk.band} (${plan.risk.score}), digest ${intact ? 'OK' : 'MISMATCH'}`,
+          );
+        }
+        if (!intact) {
+          process.exitCode = 1;
+        }
+      } catch (err) {
+        if (err instanceof PlanError) {
+          fail(g, err.message);
+          return;
+        }
+        throw err;
+      }
     });
 
   program

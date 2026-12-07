@@ -12,7 +12,8 @@ instead of a bare diff.
 
 Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners),
 step 4 (data source adapters), step 5 (changelog diff engine), step 6
-(risk scorer), step 7 (reason capture) and step 8 (report rendering) are
+(risk scorer), step 7 (reason capture), step 8 (report rendering) and
+step 9 (bump planner) are
 complete: TypeScript ESM
 project with vitest, eslint, the `src/core` / `src/cli` / `src/web`
 layout, the append-only JSONL ledger store (`src/core/ledger.ts`),
@@ -21,10 +22,11 @@ package-lock.json, requirements.txt and poetry.lock, registry/OSV
 adapters with an on-disk cache and offline fixture mode
 (`src/core/adapters.ts`, `src/core/live.ts`, `src/core/cache.ts`,
 `src/core/caching.ts`), the changelog diff engine
-(`src/core/changelog.ts`), the risk scorer (`src/core/risk.ts`) and
+(`src/core/changelog.ts`), the risk scorer (`src/core/risk.ts`),
 reason capture with lint (`src/core/reasons.ts`), report rendering in
-Markdown and HTML (`src/core/report.ts`, `src/cli/main.ts`).
-Bump planner, audit gate and viewer land in subsequent steps.
+Markdown and HTML (`src/core/report.ts`), the bump planner with a stable
+plan digest (`src/core/planner.ts`, `src/cli/main.ts`).
+Two-phase apply, audit gate and viewer land in subsequent steps.
 
 ## Data sources, cache and offline mode
 
@@ -228,6 +230,51 @@ node dist/src/cli/main.js --json report                   # NDJSON rows
 
 - `--format markdown|html|json` (default `markdown`), `--out <path>` writes
   to a file, `--now <iso>` pins the age reference timestamp.
+
+## Bump planner
+
+`src/core/planner.ts` turns a proposed bump into a durable plan file with a
+stable digest, so the later `--apply` (step 10) can prove it is executing
+exactly the plan that was reviewed:
+
+```ts
+import { buildPlan, serializePlan, verifyPlanDigest } from './src/core/planner.ts';
+
+const plan = buildPlan(ledger, {
+  pkg: 'lodash',
+  to: '5.0.0',
+  now: '2026-03-01T00:00:00.000Z',   // recorded as createdAt
+  advisories: [...],                  // optional, from a DataSource
+  changelog: diffChangelog(...),      // optional ChangelogDiff
+  verifyCommand: 'npm test',          // optional
+});
+plan.diff;            // { pkg, ecosystem, from, to, bump }
+plan.risk;            // full RiskAssessment (score, band, rationale)
+plan.changelog;       // summary + breaking/security entries, or null
+plan.rollbackCommand; // e.g. "npm install lodash@4.17.20 --save-exact"
+plan.planDigest;      // stable digest over canonical plan content
+```
+
+- The digest is computed over the canonical JSON of the plan with the
+  volatile fields (`createdAt`, `planDigest`) excluded, so identical inputs
+  always produce the identical digest.
+- `buildPlan` refuses unknown packages, invalid semver, no-op bumps and
+  downgrades (throw `PlanError`); downgrades are rollbacks, not bumps.
+- `bumpEventFromPlan(plan, ts)` builds the ledger `bump` event carrying the
+  plan digest, tying every applied bump back to its plan.
+
+### CLI
+
+```bash
+node dist/src/cli/main.js bump plan lodash --to 5.0.0 --out plan.json \
+  --now 2026-03-01T00:00:00.000Z --verify "npm test"
+node dist/src/cli/main.js bump show plan.json     # verifies the digest, exit 1 on mismatch
+```
+
+- `bump plan` is a dry-run: it writes the plan file and never mutates the
+  ledger. `--changelog <path>` feeds a CHANGELOG markdown file into the
+  summary; `--ecosystem pypi` switches the default rollback command to
+  `pip install <pkg>==<from>`.
 
 ## Ledger format
 
