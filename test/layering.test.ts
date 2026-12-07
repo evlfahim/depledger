@@ -18,6 +18,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cruise } from 'dependency-cruiser';
+import extractDepcruiseOptions from 'dependency-cruiser/config-utl/extract-depcruise-options';
 
 const REPO_ROOT = join(import.meta.dirname, '..');
 const CORE_DIR = join(REPO_ROOT, 'src', 'core');
@@ -119,11 +120,18 @@ async function cruiseCore(): Promise<ICruiseOutput> {
   expect(existsSync(RULES_FILE), '.dependency-cruiser.cjs must exist').toBe(
     true,
   );
+  // Load the project's rules through dependency-cruiser's own config
+  // extractor, which flattens the rule set and sets `validate: true` — the
+  // documented way to make the programmatic cruise() apply the rules.
+  // (Passing only `rulesFile` does NOT validate; `validate: true` without a
+  // flattened `ruleSet` crashes the validator.)
+  const options = await extractDepcruiseOptions(RULES_FILE);
+  expect(options.validate, 'rules file should enable validation').toBe(true);
   const reporterOutput = await cruise(
     [CORE_DIR],
     // cache: false explicitly — we never want a stale cache to mask a
     // freshly introduced layering violation.
-    { rulesFile: RULES_FILE, cache: false },
+    { ...options, cache: false },
     undefined,
     undefined,
   );
