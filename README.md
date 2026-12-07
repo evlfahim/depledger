@@ -413,15 +413,31 @@ npm run cli -- --help
 ## Layout
 
 ```
-src/core   pure library (no DOM, no editor APIs, no global filesystem access)
-src/cli    thin CLI shell over the core
-src/web    read-only local viewer shell (node:http, zero build step)
-test/      vitest tests
+src/core      pure library (no DOM, no editor APIs, no global filesystem access)
+src/cli       thin CLI shell over the core
+src/web       read-only local viewer shell (node:http, zero build step)
+src/extension VS Code extension scaffold (spawns `depledger --json`, renders webviews)
+test/         vitest tests
 ```
 
 `src/core` is the shared kernel: the CLI, the web viewer and future plugin
 hosts (VS Code, CI bots) all speak the same `Ledger`/`Planner`/`RiskScorer`
 API. Layering is enforced later with dependency-cruiser.
+
+## VS Code extension (scaffold)
+
+`src/extension/` contains the extension scaffold. It never imports the core
+directly — it spawns the CLI with `--json`, parses the newline-delimited JSON
+events, and renders them in webview panels. Commands: `depledger.report`,
+`depledger.audit`, `depledger.bump`.
+
+```bash
+npx tsc --noEmit -p src/extension/tsconfig.json   # type-check
+node scripts/build-extension.mjs                  # esbuild bundle -> src/extension/dist/extension.js
+```
+
+Point the `depledger.cliPath` setting at your CLI script (default resolves to
+the repo's `dist/src/cli/main.js`).
 
 ## License
 
