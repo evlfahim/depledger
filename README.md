@@ -114,6 +114,43 @@ const diff = diffChangelog(releases, '1.4.2', '2.0.0');
 - `changelogDiff(source, ecosystem, name, from, to)` is the end-to-end
   helper: fetch → parse → diff, or `null` when no changelog is available.
 
+## Risk scorer
+
+`src/core/risk.ts` turns the facts about a proposed bump into a single
+0..100 score with named bands, using explicit, exported weights:
+
+| Factor | Default weight | Normalization |
+| --- | --- | --- |
+| Semver distance | 0.30 | patch 0.2, minor 0.5, prerelease 0.8, major 1.0 |
+| CVE severity | 0.30 | worst advisory: critical 1.0, high 0.75, moderate 0.5, low 0.25, unknown 0.1 |
+| Breaking changelog entries | 0.25 | count / 5, saturating at 1.0 |
+| Pin age | 0.15 | days / 365, saturating at 1.0 |
+| Test coverage relief | −0.20 | fraction of the gross score subtracted when the package is covered by tests |
+
+Bands (default thresholds): `low` < 25 ≤ `moderate` < 50 ≤ `high` < 75 ≤
+`critical`.
+
+```ts
+import { scoreRisk, DEFAULT_RISK_WEIGHTS } from './src/core/risk.ts';
+
+const assessment = scoreRisk({
+  from: '4.17.10', to: '5.0.0',
+  advisories,            // Advisory[] from a DataSource
+  breakingCount: 6,      // from a changelog diff (0 when unknown)
+  pinAgeDays: 400,
+  coveredByTests: false,
+});
+// assessment.score: 0..100, .band: 'low'|'moderate'|'high'|'critical',
+// .breakdown: per-factor contributions, .rationale: one-line explanation
+```
+
+- Weights and bands are parameters with exported defaults
+  (`DEFAULT_RISK_WEIGHTS`, `DEFAULT_RISK_BANDS`); `validateWeights`
+  rejects anything outside [0, 1].
+- `scoreRiskFromDiff` pulls the breaking count straight from a
+  `ChangelogDiff`; a missing changelog counts as zero breaking entries.
+- The score is clamped to [0, 100] and rounded to one decimal.
+
 ## Ledger format
 
 The ledger is newline-delimited JSON (one event per line, append-only).
