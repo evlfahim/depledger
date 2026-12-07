@@ -1,0 +1,31 @@
+{
+  "name": "depledger",
+  "version": "0.1.0",
+  "description": "Local-first dependency ledger: why every pin exists, how risky a bump is, and one-click bump with verification and rollback",
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "cli": "node --experimental-strip-types src/cli/main.ts"
+  },
+  "bin": {
+    "depledger": "./dist/cli/main.js"
+  },
+  "files": "[\"dist\"]"
+}

@@ -1,0 +1,9 @@
+/**
+ * Public entry point for the pure core library.
+ *
+ * `src/core` is the shared kernel used by the CLI (`src/cli`), the web
+ * viewer (`src/web`) and future plugin hosts (VS Code, CI bots). It must
+ * never import editor or browser APIs — enforced later by dependency-cruiser.
+ */
+
+export * from './semver.js';
