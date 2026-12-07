@@ -32,6 +32,6 @@ describe('depledger scaffold smoke test', () => {
   });
 
   it('has the web viewer shell in place', () => {
-    expect(viewerStatus()).toContain('depledger-viewer');
+    expect(viewerStatus(4310, '127.0.0.1')).toContain('depledger-viewer');
   });
 });

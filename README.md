@@ -29,7 +29,7 @@ Markdown and HTML (`src/core/report.ts`), the bump planner with a stable
 plan digest (`src/core/planner.ts`), two-phase apply with digest gate and
 auto-rollback (`src/core/apply.ts`) and the `audit --ci` policy gate with
 distinct exit codes (`src/core/audit.ts`).
-The local viewer and the VS Code wrapper land in subsequent steps.
+The local viewer lands in step 12; the VS Code wrapper follows in step 13.
 
 ## Data sources, cache and offline mode
 
@@ -343,6 +343,28 @@ node dist/src/cli/main.js audit --ci \
 - The core `runAudit(ledger, policy, facts)` is pure: advisory lookups,
   latest versions and test coverage arrive as injected callbacks, so the
   same gate works offline, from a cache, or live.
+
+## Read-only local viewer
+
+`src/web/viewer.ts` is a `node:http` server that renders ledger history,
+risk bands and changelog diffs straight from the JSONL store — zero cloud,
+zero build step, loopback-only. The page is server-rendered HTML with
+inline CSS and no scripts; all data shaping happens in the pure
+`buildViewerModel(ledger, facts)` function, so the viewer reuses the same
+core modules (Ledger, risk scorer, changelog diff engine) as the CLI.
+
+```bash
+npm run serve -- --ledger .depledger/ledger.jsonl
+# depledger-viewer: serving http://127.0.0.1:4310 (read-only)
+```
+
+- `--port <n>` / `--host <h>` override the bind (default `127.0.0.1:4310`).
+- `--offline <fixtures.json>` supplies advisories, latest versions and
+  changelogs from a fixture file (keys: `packages`, `advisories`,
+  `changelogs`) — no network.
+- The ledger is re-read on every request, so appends show up on refresh.
+- Read-only by construction: non-GET requests get 405; corrupt ledger
+  lines are skipped so the page always renders.
 
 ## Ledger format
 
