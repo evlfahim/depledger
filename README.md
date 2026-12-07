@@ -434,7 +434,14 @@ events, and renders them in webview panels. Commands: `depledger.report`,
 ```bash
 npx tsc --noEmit -p src/extension/tsconfig.json   # type-check
 node scripts/build-extension.mjs                  # esbuild bundle -> src/extension/dist/extension.js
+npm run package                                   # bundle + produce release/depledger-vscode-<version>.vsix
 ```
+
+`npm run package` (`scripts/package-extension.mjs`) bundles the extension with
+esbuild, then assembles a valid `.vsix` (a zip containing `extension/` plus
+`[Content_Types].xml`) in `release/` using fflate — no `vsce` or native deps
+required. Install it with `code --install-extension release/depledger-vscode-0.1.0.vsix`.
+The `release/` folder and `*.vsix` files are gitignored.
 
 Point the `depledger.cliPath` setting at your CLI script (default resolves to
 the repo's `dist/src/cli/main.js`).

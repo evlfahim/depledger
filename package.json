@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "cli": "npm run build && node dist/src/cli/main.js",
-    "serve": "tsx src/web/serve.ts"
+    "serve": "tsx src/web/serve.ts",
+    "package": "node scripts/package-extension.mjs"
   },
   "bin": {
     "depledger": "./dist/src/cli/main.js"
