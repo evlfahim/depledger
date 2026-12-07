@@ -10,9 +10,37 @@ instead of a bare diff.
 
 ## Status
 
-Step 1 (scaffold) is complete: TypeScript ESM project with vitest, eslint, and
-the `src/core` / `src/cli` / `src/web` layout. Ledger store, scanners, risk
-scoring, bump planner, audit gate and viewer land in subsequent steps.
+Step 1 (scaffold) and step 2 (ledger store) are complete: TypeScript ESM
+project with vitest, eslint, the `src/core` / `src/cli` / `src/web` layout,
+and the append-only JSONL ledger store (`src/core/ledger.ts`) with schema
+validation, replay, corrupt-line handling and a derived per-package index.
+Scanners, risk scoring, bump planner, audit gate and viewer land in
+subsequent steps.
+
+## Ledger format
+
+The ledger is newline-delimited JSON (one event per line, append-only).
+Event kinds: `pin`, `bump`, `reject`, `rollback`, `note`. Every event has
+`type`, `ts` (ISO-8601) and `pkg`; optional fields include `version`,
+`from`, `to`, `reason`, `ecosystem`, `planDigest` and `detail`. Unknown
+fields are rejected so typos never enter the ledger. A `pin` event may
+legitimately lack a `reason` — the audit lint rule (step 7) flags those.
+
+```ts
+import { Ledger } from './src/core/ledger.ts';
+
+const ledger = new Ledger();
+ledger.addRaw({
+  type: 'pin',
+  ts: new Date().toISOString(),
+  pkg: 'lodash',
+  version: '4.17.21',
+  reason: 'transitive dep of express',
+});
+console.log(ledger.toJSONL());
+// Replay from disk text, tolerating corrupt lines:
+Ledger.fromJSONL(text, { onCorrupt: 'skip' });
+```
 
 ## Requirements
 
