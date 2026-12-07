@@ -34,6 +34,14 @@ import {
 } from '../core/planner.js';
 import { diffChangelog, parseChangelog } from '../core/changelog.js';
 import type { ChangelogDiff } from '../core/changelog.js';
+import {
+  ApplyError,
+  applyPlan,
+  installCommandForPlan,
+  type CommandResult,
+  type CommandRunner,
+} from '../core/apply.js';
+import { spawn } from 'node:child_process';
 
 /** Default ledger location relative to the working directory. */
 export const DEFAULT_LEDGER_PATH = join('.depledger', 'ledger.jsonl');
@@ -77,6 +85,26 @@ function globalOpts(cmd: Command): GlobalOpts {
     json: opts.json ?? false,
   };
 }
+
+/** Run a shell command via the system shell; resolves with its result. */
+const shellRunner: CommandRunner = (command) =>
+  new Promise<CommandResult>((resolve) => {
+    const child = spawn(command, { shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.on('close', (code) => {
+      resolve({ command, exitCode: code ?? 1, stdout, stderr });
+    });
+    child.on('error', (err) => {
+      resolve({ command, exitCode: 1, stdout, stderr: String(err) });
+    });
+  });
 
 export function buildProgram(): Command {
   const program = new Command();
@@ -257,6 +285,108 @@ export function buildProgram(): Command {
         }
       } catch (err) {
         if (err instanceof PlanError) {
+          fail(g, err.message);
+          return;
+        }
+        throw err;
+      }
+    });
+
+  bump
+    .command('apply <pkg>')
+    .description('two-phase apply: requires a matching plan digest, runs install + verify, auto-restores on failure')
+    .requiredOption('--plan <path>', 'path to the plan file produced by "bump plan"')
+    .option('--apply', 'actually apply (without this flag the command is a dry-run and never mutates)')
+    .option('--plan-digest <digest>', 'expected plan digest; must match the plan file')
+    .option('--manifest <path>', 'path to the manifest file (default: package.json)')
+    .option('--install <cmd>', 'install command (default: derived from the plan)')
+    .option('--verify <cmd>', 'verify/test command (default: the plan verify command)')
+    .option('--dry-run', 'print what would happen without mutating anything')
+    .action(async (pkg: string, _opts: unknown, cmd: Command) => {
+      const g = globalOpts(cmd);
+      const o = cmd.opts() as {
+        plan: string;
+        apply?: boolean;
+        planDigest?: string;
+        manifest?: string;
+        install?: string;
+        verify?: string;
+        dryRun?: boolean;
+      };
+      try {
+        const planText = await readFile(o.plan, 'utf8');
+        const manifestPath = o.manifest ?? 'package.json';
+        let manifestText = '';
+        try {
+          manifestText = await readFile(manifestPath, 'utf8');
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code !== 'ENOENT') throw err;
+        }
+        let ledgerText = '';
+        try {
+          ledgerText = await readFile(g.ledger, 'utf8');
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code !== 'ENOENT') throw err;
+        }
+
+        // Parse + digest gate happens even in dry-run so a bad plan is caught.
+        const outcome = await applyPlan({
+          planText,
+          ...(o.planDigest !== undefined
+            ? { expectedDigest: o.planDigest }
+            : {}),
+          manifestText,
+          ledgerText,
+          installCommand:
+            o.install ??
+            installCommandForPlan(parsePlan(planText)),
+          verifyCommand: o.verify ?? null,
+          now: nowIso(),
+          run: shellRunner,
+        });
+
+        const mutate = o.apply === true && o.dryRun !== true;
+        if (mutate) {
+          // Write the outcome ledger either way: on success it carries the
+          // bump event, on failure it carries the rollback event that
+          // documents the auto-restore.
+          await writeFile(g.ledger, outcome.ledgerText, 'utf8');
+        }
+
+        if (g.json) {
+          process.stdout.write(
+            `${JSON.stringify({
+              type: 'apply',
+              pkg,
+              applied: outcome.applied,
+              mutated: mutate && outcome.applied,
+              planDigest: outcome.plan.planDigest,
+              failure: outcome.failure,
+              commands: outcome.commands.map((c) => ({
+                command: c.command,
+                exitCode: c.exitCode,
+              })),
+              events: outcome.events,
+            })}\n`,
+          );
+        } else if (outcome.applied) {
+          console.log(
+            `Applied ${pkg} ${outcome.plan.diff.from} -> ${outcome.plan.diff.to} (plan ${outcome.plan.planDigest})`,
+          );
+          if (!mutate) {
+            console.log('Dry-run: ledger not mutated (pass --apply to write).');
+          }
+        } else {
+          console.error(`apply failed: ${outcome.failure ?? 'unknown failure'}`);
+          console.error('Manifest and ledger were restored from the snapshot.');
+        }
+        if (!outcome.applied) {
+          process.exitCode = 1;
+        }
+      } catch (err) {
+        if (err instanceof ApplyError || err instanceof PlanError) {
           fail(g, err.message);
           return;
         }

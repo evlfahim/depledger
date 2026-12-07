@@ -16,6 +16,7 @@ export * from './risk.js';
 export * from './reasons.js';
 export * from './report.js';
 export * from './planner.js';
+export * from './apply.js';
 export * from './live.js';
 export * from './cache.js';
 export * from './caching.js';

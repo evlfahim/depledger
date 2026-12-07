@@ -276,6 +276,33 @@ node dist/src/cli/main.js bump show plan.json     # verifies the digest, exit 1 
   summary; `--ecosystem pypi` switches the default rollback command to
   `pip install <pkg>==<from>`.
 
+## Two-phase apply
+
+`src/core/apply.ts` implements the second half of the bump workflow. Phase 1
+(`bump plan`) writes a digest-stamped plan and never mutates anything;
+phase 2 (`bump apply`) refuses to run unless the plan's digest is intact and
+matches the request, then runs install + verify and auto-restores on failure:
+
+```bash
+node dist/src/cli/main.js bump apply lodash --plan plan.json \
+  --plan-digest 4adc4f7fb508ceed67155c06 \
+  --manifest package.json --install "npm install lodash@4.17.21 --save-exact" \
+  --verify "npm test" --apply
+```
+
+- Without `--apply` the command is a dry-run: it runs the digest gate and
+  reports the outcome but never writes the ledger.
+- On success the ledger gains a `bump` event carrying the plan digest.
+- If install or the verify command fails, the manifest and ledger are
+  restored from the pre-apply snapshot and a `rollback` event is appended so
+  the history explains the revert; the CLI exits 1.
+- `--plan-digest <digest>` pins the expected digest; a mismatch (or a
+  hand-edited plan whose content no longer hashes to its recorded digest)
+  aborts before any command runs.
+- The core `applyPlan(input)` is pure: the caller supplies the manifest and
+  ledger bytes plus a `CommandRunner`; tests inject scripted runners, so the
+  rollback logic is fully covered without touching a real shell.
+
 ## Ledger format
 
 The ledger is newline-delimited JSON (one event per line, append-only).
