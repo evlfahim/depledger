@@ -121,7 +121,9 @@ async function cruiseCore(): Promise<ICruiseOutput> {
   );
   const reporterOutput = await cruise(
     [CORE_DIR],
-    { rulesFile: RULES_FILE },
+    // cache: false explicitly — we never want a stale cache to mask a
+    // freshly introduced layering violation.
+    { rulesFile: RULES_FILE, cache: false },
     undefined,
     undefined,
   );
