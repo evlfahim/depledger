@@ -49,7 +49,7 @@ export function classifyEntry(text: string): EntryKind {
   const conventional = /^(\w+)(\([^)]*\))?!?:/.exec(trimmed);
   if (conventional) {
     const bang = trimmed.includes('!');
-    const type = conventional[1].toLowerCase();
+    const type = (conventional[1] ?? '').toLowerCase();
     if (bang || type === 'breaking') return 'breaking';
     if (type === 'security') return 'security';
     if (type === 'feat' || type === 'feature') return 'feat';
@@ -107,7 +107,13 @@ export function parseChangelog(text: string): ChangelogRelease[] {
     const heading = HEADING_RE.exec(rawLine);
     if (heading) {
       if (current) releases.push(current);
-
+      const version = heading[1] ?? '';
+      const dateMatch = DATE_RE.exec(rawLine);
+      current = {
+        version,
+        date: dateMatch ? (dateMatch[1] ?? null) : null,
+        entries: [],
+      };
       continue;
     }
     if (current && BULLET_RE.test(rawLine)) {
@@ -227,6 +233,9 @@ export function parseGitHubCompare(text: string): ChangelogEntry[] {
       typeof inner === 'object' && inner !== null
         ? (inner as Record<string, unknown>)['message']
         : undefined;
+    const messageText = typeof message === 'string' ? message : '';
+    const subject = (messageText.split('\n', 1)[0] ?? '').trim();
+    if (!subject) continue;
 
     entries.push({ kind: classifyEntry(subject), text: subject });
   }

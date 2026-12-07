@@ -146,7 +146,8 @@ describe('diffChangelog', () => {
 
   it('produces a stable summary line', () => {
     const diff = diffChangelog(releases, '1.4.2', '1.5.0');
-
+    expect(diff.releases.map((r) => r.version)).toEqual(['1.5.0']);
+    expect(diff.summary).toBe('1 release between 1.4.2 and 1.5.0: 2 feat, 1 fix');
   });
 
   it('reports an empty diff when no releases fall in range', () => {

@@ -83,6 +83,37 @@ const pins = mergePins(declared, locked); // locked versions win, ranges attache
   TOML reader (`src/core/toml.ts`); handles Poetry 1.x string categories and
   2.x `category.main` arrays.
 
+## Changelog diff engine
+
+`src/core/changelog.ts` turns the gap between two versions into a
+classified summary — breaking / security / feat / fix / other — so risk
+scoring and reports never have to read raw changelog text.
+
+```ts
+import {
+  parseChangelog, diffChangelog, changelogDiff,
+  OfflineChangelogSource, HttpChangelogSource,
+} from './src/core/changelog.ts';
+
+const releases = parseChangelog(changelogText); // Keep-a-Changelog markdown
+const diff = diffChangelog(releases, '1.4.2', '2.0.0');
+// diff.counts: { breaking, security, feat, fix, other }
+// diff.breaking / diff.security: entry texts; diff.summary: one-liner
+```
+
+- `classifyEntry` recognizes conventional-commit prefixes (`feat:`,
+  `fix(scope):`, `feat!:`) plus keyword heuristics; breaking outranks
+  security, which outranks feat/fix.
+- `diffChangelog` selects releases in the open-closed interval
+  `(from, to]`, newest first, and ignores unparseable versions.
+- `parseGitHubCompare` classifies commit subjects from a GitHub compare
+  API response as a fallback when no CHANGELOG exists.
+- `ChangelogSource` is the pluggable text source: `OfflineChangelogSource`
+  serves in-memory fixtures (zero network), `HttpChangelogSource` fetches
+  raw changelog text through an injected fetcher (404 → null).
+- `changelogDiff(source, ecosystem, name, from, to)` is the end-to-end
+  helper: fetch → parse → diff, or `null` when no changelog is available.
+
 ## Ledger format
 
 The ledger is newline-delimited JSON (one event per line, append-only).
