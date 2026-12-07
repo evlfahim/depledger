@@ -24,6 +24,7 @@ import {
   type LedgerEvent,
   type ReasonFinding,
 } from '../core/reasons.js';
+import { renderReport } from '../core/report.js';
 
 /** Default ledger location relative to the working directory. */
 export const DEFAULT_LEDGER_PATH = join('.depledger', 'ledger.jsonl');
@@ -149,6 +150,52 @@ export function buildProgram(): Command {
         }
       }
       process.exitCode = result.hasUnexplainedPins ? 1 : 0;
+    });
+
+  program
+    .command('report')
+    .description('render a table of pins, reasons, age, CVEs and risk band')
+    .option('--format <fmt>', 'output format: markdown | html | json', 'markdown')
+    .option('--out <path>', 'write the report to a file instead of stdout')
+    .option('--now <iso>', 'ISO-8601 timestamp used as "now" for pin age')
+    .action(async (opts: unknown, cmd: Command) => {
+      const g = globalOpts(cmd);
+      const o = opts as { format: string; out?: string; now?: string };
+      const ledger = await loadLedger(g.ledger);
+      const now = o.now ?? nowIso();
+      const rendered = renderReport(ledger, { now });
+
+      let text: string;
+      switch (o.format) {
+        case 'html':
+          text = rendered.html;
+          break;
+        case 'json':
+          text = `${rendered.rows.map((row) => JSON.stringify(row)).join('\n')}\n`;
+          break;
+        case 'markdown':
+        default:
+          text = rendered.markdown;
+          break;
+      }
+
+      if (o.out !== undefined) {
+        await mkdir(dirname(o.out), { recursive: true });
+        await writeFile(o.out, text, 'utf8');
+        if (g.json) {
+          process.stdout.write(
+            `${JSON.stringify({ type: 'report', format: o.format, path: o.out, rows: rendered.rows.length })}\n`,
+          );
+        } else {
+          console.log(`Report written to ${o.out} (${rendered.rows.length} pins)`);
+        }
+      } else if (g.json) {
+        for (const row of rendered.rows) {
+          process.stdout.write(`${JSON.stringify(row)}\n`);
+        }
+      } else {
+        process.stdout.write(text);
+      }
     });
 
   return program;

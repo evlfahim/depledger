@@ -12,7 +12,8 @@ instead of a bare diff.
 
 Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners),
 step 4 (data source adapters), step 5 (changelog diff engine), step 6
-(risk scorer) and step 7 (reason capture) are complete: TypeScript ESM
+(risk scorer), step 7 (reason capture) and step 8 (report rendering) are
+complete: TypeScript ESM
 project with vitest, eslint, the `src/core` / `src/cli` / `src/web`
 layout, the append-only JSONL ledger store (`src/core/ledger.ts`),
 normalized manifest scanners (`src/core/scanners.ts`) for package.json,
@@ -21,7 +22,8 @@ adapters with an on-disk cache and offline fixture mode
 (`src/core/adapters.ts`, `src/core/live.ts`, `src/core/cache.ts`,
 `src/core/caching.ts`), the changelog diff engine
 (`src/core/changelog.ts`), the risk scorer (`src/core/risk.ts`) and
-reason capture with lint (`src/core/reasons.ts`, `src/cli/main.ts`).
+reason capture with lint (`src/core/reasons.ts`), report rendering in
+Markdown and HTML (`src/core/report.ts`, `src/cli/main.ts`).
 Bump planner, audit gate and viewer land in subsequent steps.
 
 ## Data sources, cache and offline mode
@@ -192,6 +194,40 @@ node dist/src/cli/main.js pin lint          # exit 1 when unexplained pins exist
 - Global `--json` emits newline-delimited JSON events (pin events, findings
   or `{ type: 'error', message }`) for editors, CI and plugin hosts;
   `--ledger <path>` overrides the default `.depledger/ledger.jsonl`.
+
+## Reports
+
+`src/core/report.ts` renders the ledger as a table of pins, reasons, pin
+age, CVEs and risk band — in Markdown and HTML:
+
+```ts
+import { renderReport } from './src/core/report.ts';
+
+const report = renderReport(ledger, {
+  now: '2026-03-01T00:00:00.000Z',          // required: reproducible ages
+  advisoriesFor: (pkg, version) => [...],   // optional advisory lookup
+  latestFor: (pkg) => '5.0.0',              // optional latest-version lookup
+  coveredByTests: (pkg) => true,            // optional coverage relief
+});
+report.markdown; // Markdown table
+report.html;     // standalone HTML document (no scripts, no external assets)
+```
+
+- Rows are built from the ledger index: only pinned packages appear, sorted
+  by name. Unexplained pins render as `_unexplained_` / `<em>unexplained</em>`.
+- Risk per row comes from the shared `scoreRisk` scorer (bump distance to the
+  latest known version, CVE severity, pin age, test-coverage relief).
+
+### CLI
+
+```bash
+node dist/src/cli/main.js report                          # Markdown to stdout
+node dist/src/cli/main.js report --format html --out report.html
+node dist/src/cli/main.js --json report                   # NDJSON rows
+```
+
+- `--format markdown|html|json` (default `markdown`), `--out <path>` writes
+  to a file, `--now <iso>` pins the age reference timestamp.
 
 ## Ledger format
 
