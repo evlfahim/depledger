@@ -1,0 +1,94 @@
+{
+  "packages": {
+    "npm:lodash": {
+      "ecosystem": "npm",
+      "name": "lodash",
+      "latest": "4.17.21",
+      "versions": [
+        {
+          "version": "4.17.20",
+          "publishedAt": "2020-08-14T18:00:00.000Z",
+          "deprecated": false,
+          "changelog": "https://github.com/lodash/lodash/blob/master/CHANGELOG.md"
+        },
+        {
+          "version": "4.17.21",
+          "publishedAt": "2021-02-15T00:00:00.000Z",
+          "deprecated": false,
+          "changelog": "https://github.com/lodash/lodash/blob/master/CHANGELOG.md"
+        }
+      ]
+    },
+    "npm:left-pad": {
+      "ecosystem": "npm",
+      "name": "left-pad",
+      "latest": "1.3.0",
+      "versions": [
+        {
+          "version": "1.3.0",
+          "publishedAt": "2017-04-25T19:00:00.000Z",
+          "deprecated": true,
+          "changelog": null
+        }
+      ]
+    },
+    "pypi:requests": {
+      "ecosystem": "pypi",
+      "name": "requests",
+      "latest": "2.31.0",
+      "versions": [
+        {
+          "version": "2.30.0",
+          "publishedAt": "2023-05-22T00:00:00.000Z",
+          "deprecated": false,
+          "changelog": "https://requests.readthedocs.io/en/latest/history/"
+        },
+        {
+          "version": "2.31.0",
+          "publishedAt": "2023-07-11T00:00:00.000Z",
+          "deprecated": false,
+          "changelog": "https://requests.readthedocs.io/en/latest/history/"
+        }
+      ]
+    }
+  },
+  "advisories": {
+    "npm:lodash@4.17.20": [
+      {
+        "id": "GHSA-35jh-r3h4-6jhm",
+        "aliases": ["CVE-2020-8259"],
+        "summary": "Prototype pollution in lodash before 4.17.20 allows a remote attacker to execute arbitrary code.",
+        "severity": "high",
+        "score": 7.4,
+        "ecosystem": "npm",
+        "fixedIn": "4.17.20",
+        "published": "2020-08-14T18:00:00Z",
+        "url": "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm"
+      },
+      {
+        "id": "GHSA-p6mc-m468-83gg",
+        "aliases": ["CVE-2020-7789"],
+        "summary": "Prototype pollution in lodash template function.",
+        "severity": "critical",
+        "score": 9.8,
+        "ecosystem": "npm",
+        "fixedIn": "4.17.20",
+        "published": "2021-01-26T00:00:00Z",
+        "url": "https://osv.dev/vulnerability/GHSA-p6mc-m468-83gg"
+      }
+    ],
+    "pypi:requests@2.30.0": [
+      {
+        "id": "PYSEC-2023-1",
+        "aliases": [],
+        "summary": "requests leaks Proxy-Authorization header to destination servers on redirect.",
+        "severity": "moderate",
+        "score": 5.3,
+        "ecosystem": "pypi",
+        "fixedIn": "2.31.0",
+        "published": "2023-07-11T00:00:00Z",
+        "url": "https://osv.dev/vulnerability/PYSEC-2023-1"
+      }
+    ]
+  }
+}

@@ -10,13 +10,52 @@ instead of a bare diff.
 
 ## Status
 
-Step 1 (scaffold), step 2 (ledger store) and step 3 (manifest scanners) are
-complete: TypeScript ESM project with vitest, eslint, the `src/core` /
-`src/cli` / `src/web` layout, the append-only JSONL ledger store
-(`src/core/ledger.ts`), and normalized manifest scanners
-(`src/core/scanners.ts`) for package.json, package-lock.json,
-requirements.txt and poetry.lock. Risk scoring, bump planner, audit gate and
-viewer land in subsequent steps.
+Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners) and
+step 4 (data source adapters) are complete: TypeScript ESM project with
+vitest, eslint, the `src/core` / `src/cli` / `src/web` layout, the
+append-only JSONL ledger store (`src/core/ledger.ts`), normalized manifest
+scanners (`src/core/scanners.ts`) for package.json, package-lock.json,
+requirements.txt and poetry.lock, and registry/OSV adapters with an
+on-disk cache and offline fixture mode (`src/core/adapters.ts`,
+`src/core/live.ts`, `src/core/cache.ts`, `src/core/caching.ts`). Risk
+scoring, bump planner, audit gate and viewer land in subsequent steps.
+
+## Data sources, cache and offline mode
+
+All remote lookups go through one `DataSource` interface
+(`src/core/adapters.ts`):
+
+```ts
+interface DataSource {
+  kind: 'registry' | 'osv' | 'offline';
+  getPackage(ecosystem, name): Promise<PackageInfo | null>;
+  getAdvisories(ecosystem, name, version): Promise<Advisory[]>;
+}
+```
+
+- `NpmRegistrySource` (`src/core/live.ts`) fetches the npm packument plus
+  the time document for publish timestamps, through an injected
+  `HttpFetcher` — the module itself never calls global fetch.
+- `OsvSource` queries `https://api.osv.dev/v1/query` and normalizes
+  advisories (severity band, CVSS score, fixed version, aliases).
+- `OfflineDataSource` serves committed JSON fixtures
+  (`test/fixtures/offline-data.json` shape) — zero network, zero keys.
+  This is what `--offline` mode uses.
+- `CachingDataSource` wraps any source with `DiskCache`
+  (`src/core/cache.ts`): a directory of JSON envelope files
+  (`{ key, storedAt, value }`) with a TTL (default 24h), atomic writes,
+  and cached null sentinels so misses are not re-fetched. Cache keys are
+  predictable via `packageCacheKey` / `advisoryCacheKey`.
+
+```ts
+import { CachingDataSource, DiskCache, NpmRegistrySource } from './src/core/index.ts';
+
+const source = new CachingDataSource(
+  new NpmRegistrySource(fetch),
+  new DiskCache({ dir: '.depledger/cache' }),
+);
+const info = await source.getPackage('npm', 'lodash');
+```
 
 ## Manifest scanners
 
