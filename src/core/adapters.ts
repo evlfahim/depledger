@@ -331,8 +331,18 @@ export class OfflineDataSource implements DataSource {
   }
 
   async getAdvisories(ecosystem: Ecosystem, name: string, version: string): Promise<Advisory[]> {
+    return this.getAdvisoriesSync(ecosystem, name, version);
+  }
+
+  /** Synchronous variant of `getAdvisories` for callers that already hold the fixture. */
+  getAdvisoriesSync(ecosystem: Ecosystem, name: string, version: string): Advisory[] {
     const key = `${OfflineDataSource.pkgKey(ecosystem, name)}@${version}`;
     const list = this.advisories.get(key);
     return list ? [...list] : [];
+  }
+
+  /** Synchronous variant of `getPackage` for callers that already hold the fixture. */
+  getPackageSync(ecosystem: Ecosystem, name: string): PackageInfo | null {
+    return this.packages.get(OfflineDataSource.pkgKey(ecosystem, name)) ?? null;
   }
 }

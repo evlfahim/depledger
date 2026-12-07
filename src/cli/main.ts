@@ -41,6 +41,14 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '../core/apply.js';
+import {
+  AUDIT_EXIT,
+  formatAudit,
+  parseAuditPolicy,
+  runAudit,
+  type AuditPolicy,
+} from '../core/audit.js';
+import { OfflineDataSource } from '../core/adapters.js';
 import { spawn } from 'node:child_process';
 
 /** Default ledger location relative to the working directory. */
@@ -391,6 +399,116 @@ export function buildProgram(): Command {
           return;
         }
         throw err;
+      }
+    });
+
+  program
+    .command('audit')
+    .description('policy gate: unexplained pins, stale critical CVEs, risk above threshold')
+    .option('--ci', 'CI mode: exit with the distinct policy code (2/3/4) instead of 1')
+    .option('--policy <path>', 'path to a JSON policy file')
+    .option('--critical-cve-max-age <days>', 'critical advisories older than N days are violations')
+    .option('--max-risk <score>', 'maximum acceptable risk score (0..100)')
+    .option('--min-reason-length <n>', 'minimum meaningful reason length')
+    .option('--flag-weak-reasons', 'treat weak reasons as unexplained pins')
+    .option('--reasons-only', 'run only the reason rule (no advisory or risk lookups)')
+    .option('--offline <path>', 'path to an offline fixture JSON file used for advisories/latest versions')
+    .option('--now <iso>', 'ISO-8601 timestamp used as "now" for ages')
+    .action(async (opts: unknown, cmd: Command) => {
+      const g = globalOpts(cmd);
+      const o = opts as {
+        ci?: boolean;
+        policy?: string;
+        criticalCveMaxAge?: string;
+        maxRisk?: string;
+        minReasonLength?: string;
+        flagWeakReasons?: boolean;
+        reasonsOnly?: boolean;
+        offline?: string;
+        now?: string;
+      };
+      try {
+        // Policy: file first, then CLI overrides.
+        let policyInput: Partial<AuditPolicy> = {};
+        if (o.policy !== undefined) {
+          const text = await readFile(o.policy, 'utf8');
+          policyInput = parseAuditPolicy(JSON.parse(text));
+        }
+        if (o.criticalCveMaxAge !== undefined) {
+          const days = Number.parseInt(o.criticalCveMaxAge, 10);
+          if (Number.isNaN(days)) {
+            throw new Error(`--critical-cve-max-age must be a number, got ${JSON.stringify(o.criticalCveMaxAge)}`);
+          }
+          policyInput = { ...policyInput, criticalCveMaxAgeDays: days };
+        }
+        if (o.maxRisk !== undefined) {
+          const score = Number.parseFloat(o.maxRisk);
+          if (Number.isNaN(score)) {
+            throw new Error(`--max-risk must be a number, got ${JSON.stringify(o.maxRisk)}`);
+          }
+          policyInput = { ...policyInput, maxRiskScore: score };
+        }
+        if (o.minReasonLength !== undefined) {
+          const n = Number.parseInt(o.minReasonLength, 10);
+          if (Number.isNaN(n)) {
+            throw new Error(`--min-reason-length must be a number, got ${JSON.stringify(o.minReasonLength)}`);
+          }
+          policyInput = { ...policyInput, minReasonLength: n };
+        }
+        if (o.flagWeakReasons === true) {
+          policyInput = { ...policyInput, flagWeakReasons: true };
+        }
+        if (o.reasonsOnly === true) {
+          policyInput = { ...policyInput, reasonsOnly: true };
+        }
+
+        const ledger = await loadLedger(g.ledger);
+        const now = o.now ?? nowIso();
+
+        // Offline fixture mode: advisories and latest versions come from a
+        // committed JSON file — no network.
+        let source: OfflineDataSource | null = null;
+        if (o.offline !== undefined) {
+          const text = await readFile(o.offline, 'utf8');
+          source = new OfflineDataSource(JSON.parse(text));
+        }
+
+        const result = runAudit(ledger, policyInput, {
+          now,
+          advisoriesFor: (pkg, version) =>
+            source === null ? [] : source.getAdvisoriesSync('npm', pkg, version),
+          latestFor: (pkg) =>
+            source === null ? null : source.getPackageSync('npm', pkg)?.latest ?? null,
+        });
+
+        if (g.json) {
+          process.stdout.write(
+            `${JSON.stringify({
+              type: 'audit',
+              clean: result.clean,
+              exitCode: result.exitCode,
+              policy: result.policy,
+              violations: result.violations,
+            })}\n`,
+          );
+        } else {
+          for (const line of formatAudit(result)) {
+            if (result.clean) console.log(line);
+            else console.error(line);
+          }
+        }
+
+        if (!result.clean) {
+          // --ci keeps the distinct policy codes (2/3/4); without it the
+          // conventional exit code 1 is used.
+          process.exitCode = o.ci === true ? result.exitCode : 1;
+        }
+      } catch (err) {
+        fail(g, err instanceof Error ? err.message : String(err));
+        // Usage/IO errors always map to exit 1, even in --ci mode.
+        if ((cmd.opts() as { ci?: boolean }).ci === true) {
+          process.exitCode = AUDIT_EXIT.usage;
+        }
       }
     });
 

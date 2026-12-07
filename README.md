@@ -12,8 +12,9 @@ instead of a bare diff.
 
 Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners),
 step 4 (data source adapters), step 5 (changelog diff engine), step 6
-(risk scorer), step 7 (reason capture), step 8 (report rendering) and
-step 9 (bump planner) are
+(risk scorer), step 7 (reason capture), step 8 (report rendering),
+step 9 (bump planner), step 10 (two-phase apply) and step 11 (audit
+policy gate) are
 complete: TypeScript ESM
 project with vitest, eslint, the `src/core` / `src/cli` / `src/web`
 layout, the append-only JSONL ledger store (`src/core/ledger.ts`),
@@ -25,8 +26,10 @@ adapters with an on-disk cache and offline fixture mode
 (`src/core/changelog.ts`), the risk scorer (`src/core/risk.ts`),
 reason capture with lint (`src/core/reasons.ts`), report rendering in
 Markdown and HTML (`src/core/report.ts`), the bump planner with a stable
-plan digest (`src/core/planner.ts`, `src/cli/main.ts`).
-Two-phase apply, audit gate and viewer land in subsequent steps.
+plan digest (`src/core/planner.ts`), two-phase apply with digest gate and
+auto-rollback (`src/core/apply.ts`) and the `audit --ci` policy gate with
+distinct exit codes (`src/core/audit.ts`).
+The local viewer and the VS Code wrapper land in subsequent steps.
 
 ## Data sources, cache and offline mode
 
@@ -302,6 +305,44 @@ node dist/src/cli/main.js bump apply lodash --plan plan.json \
 - The core `applyPlan(input)` is pure: the caller supplies the manifest and
   ledger bytes plus a `CommandRunner`; tests inject scripted runners, so the
   rollback logic is fully covered without touching a real shell.
+
+## Audit policy gate (`audit --ci`)
+
+`src/core/audit.ts` implements the CI policy gate. `depledger audit` checks
+three rules and exits with a distinct code per failure mode:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | clean: no policy violations |
+| 1 | usage/IO error (bad policy config, unreadable ledger) |
+| 2 | unexplained pin: a pinned package carries no reason |
+| 3 | stale critical CVE: a critical advisory older than N days |
+| 4 | risk above threshold: a pin's risk score exceeds the policy limit |
+
+When several rules fail, the highest-severity code wins (2 < 3 < 4) and every
+violation is still reported, so one run explains everything.
+
+```bash
+node dist/src/cli/main.js audit --ci \
+  --critical-cve-max-age 30 --max-risk 75 \
+  --offline test/fixtures/offline-data.json
+```
+
+- Policy comes from a JSON file (`--policy policy.json`) and/or CLI flags;
+  unknown keys are rejected so typos never silently weaken the gate.
+  Defaults: `criticalCveMaxAgeDays: 30`, `maxRiskScore: 75`,
+  `minReasonLength: 8`, `flagWeakReasons: false`, `reasonsOnly: false`.
+- `--reasons-only` runs just the reason rule (fast pre-commit check).
+- `--offline <fixtures.json>` supplies advisories and latest versions from
+  committed fixtures — no network.
+- Without `--ci` the command exits 1 on any violation (conventional);
+  with `--ci` it keeps the distinct policy codes above. Usage/IO errors
+  always map to 1, even in `--ci` mode.
+- `--json` emits one NDJSON object: `{ type: "audit", clean, exitCode,
+  policy, violations }` — scriptable for editors, CI bots and plugin hosts.
+- The core `runAudit(ledger, policy, facts)` is pure: advisory lookups,
+  latest versions and test coverage arrive as injected callbacks, so the
+  same gate works offline, from a cache, or live.
 
 ## Ledger format
 
