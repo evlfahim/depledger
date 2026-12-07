@@ -264,6 +264,11 @@ export interface PackageState {
   readonly lastEventTs: string | null;
   /** Timestamp of the most recent bump event, if any. */
   readonly lastBumpTs: string | null;
+  /**
+   * True when the ledger shows this package has ever been pinned (a pin,
+   * bump or rollback event, or any event carrying a `from` version).
+   */
+  readonly pinned: boolean;
   readonly eventCount: number;
   /** All events for this package, in ledger order. */
   readonly events: readonly LedgerEvent[];
@@ -321,6 +326,7 @@ export class Ledger {
           reason: null,
           lastEventTs: null,
           lastBumpTs: null,
+          pinned: false,
           eventCount: 0,
           events: [],
         };
@@ -343,9 +349,17 @@ export class Ledger {
       ) {
         currentVersion = event.to;
       }
+      // A bump/rollback carries its `from` version: the package was already
+      // pinned before the bump, so it is not an unexplained pin.
+      const pinned =
+        event.type === 'pin' ||
+        event.type === 'bump' ||
+        event.type === 'rollback' ||
+        event.from !== undefined;
 
       const reason =
-        event.type === 'pin' && event.reason !== undefined
+        (event.type === 'pin' && event.reason !== undefined) ||
+        (event.type === 'note' && event.reason !== undefined)
           ? event.reason
           : state.reason;
 
@@ -358,6 +372,7 @@ export class Ledger {
         reason,
         lastEventTs: event.ts,
         lastBumpTs,
+        pinned: state.pinned || pinned,
         eventCount: state.eventCount + 1,
         events,
       });
@@ -369,7 +384,7 @@ export class Ledger {
   unexplainedPins(): readonly string[] {
     const result: string[] = [];
     for (const state of this.index().values()) {
-      if (state.currentVersion !== null && state.reason === null) {
+      if (state.pinned && state.reason === null) {
         result.push(state.pkg);
       }
     }
