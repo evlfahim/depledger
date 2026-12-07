@@ -10,12 +10,39 @@ instead of a bare diff.
 
 ## Status
 
-Step 1 (scaffold) and step 2 (ledger store) are complete: TypeScript ESM
-project with vitest, eslint, the `src/core` / `src/cli` / `src/web` layout,
-and the append-only JSONL ledger store (`src/core/ledger.ts`) with schema
-validation, replay, corrupt-line handling and a derived per-package index.
-Scanners, risk scoring, bump planner, audit gate and viewer land in
-subsequent steps.
+Step 1 (scaffold), step 2 (ledger store) and step 3 (manifest scanners) are
+complete: TypeScript ESM project with vitest, eslint, the `src/core` /
+`src/cli` / `src/web` layout, the append-only JSONL ledger store
+(`src/core/ledger.ts`), and normalized manifest scanners
+(`src/core/scanners.ts`) for package.json, package-lock.json,
+requirements.txt and poetry.lock. Risk scoring, bump planner, audit gate and
+viewer land in subsequent steps.
+
+## Manifest scanners
+
+Scanners are pure functions: strings in, normalized `Pin[]` out (no
+filesystem access in `src/core`). Each pin carries `ecosystem` (`npm` |
+`pypi`), `name` (lowercased for npm, PEP 503-normalized for pypi),
+`version` (exact or null), `range` (declared spec or null), `source`
+(`declared` | `locked` | `resolved`), `dev` and the source `file`.
+
+```ts
+import { scanManifest, mergePins } from './src/core/scanners.ts';
+
+const declared = scanManifest('package.json', pkgJsonText);
+const locked = scanManifest('package-lock.json', lockText);
+const pins = mergePins(declared, locked); // locked versions win, ranges attached
+```
+
+- `scanPackageJson` — dependencies, devDependencies, optionalDependencies,
+  peerDependencies (declared ranges only).
+- `scanPackageLock` — lockfileVersion 2/3 `packages` map, with a fallback to
+  the v1 `dependencies` tree; skips workspace links and the root entry.
+- `scanRequirementsTxt` — `==` exact pins, extras and environment markers
+  stripped, comments/`-r` includes skipped; `>=`/`~=` kept as declared ranges.
+- `scanPoetryLock` — one pin per `[[package]]` entry via a minimal built-in
+  TOML reader (`src/core/toml.ts`); handles Poetry 1.x string categories and
+  2.x `category.main` arrays.
 
 ## Ledger format
 

@@ -1,0 +1,9 @@
+# Production requirements
+flask==3.0.0          # web framework
+requests[socks]==2.31.0 ; python_version >= "3.8"
+Django~=5.0
+numpy>=1.26,<2.0
+
+# Dev-only tooling
+-r dev-requirements.txt
+pytest==8.1.1
