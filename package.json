@@ -22,10 +22,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "cli": "node --experimental-strip-types src/cli/main.ts"
+    "cli": "npm run build && node dist/src/cli/main.js"
   },
   "bin": {
-    "depledger": "./dist/cli/main.js"
+    "depledger": "./dist/src/cli/main.js"
   },
   "files": "[\"dist\"]",
   "dependencies": {

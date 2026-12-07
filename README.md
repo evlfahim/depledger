@@ -10,15 +10,19 @@ instead of a bare diff.
 
 ## Status
 
-Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners) and
-step 4 (data source adapters) are complete: TypeScript ESM project with
-vitest, eslint, the `src/core` / `src/cli` / `src/web` layout, the
-append-only JSONL ledger store (`src/core/ledger.ts`), normalized manifest
-scanners (`src/core/scanners.ts`) for package.json, package-lock.json,
-requirements.txt and poetry.lock, and registry/OSV adapters with an
-on-disk cache and offline fixture mode (`src/core/adapters.ts`,
-`src/core/live.ts`, `src/core/cache.ts`, `src/core/caching.ts`). Risk
-scoring, bump planner, audit gate and viewer land in subsequent steps.
+Step 1 (scaffold), step 2 (ledger store), step 3 (manifest scanners),
+step 4 (data source adapters), step 5 (changelog diff engine), step 6
+(risk scorer) and step 7 (reason capture) are complete: TypeScript ESM
+project with vitest, eslint, the `src/core` / `src/cli` / `src/web`
+layout, the append-only JSONL ledger store (`src/core/ledger.ts`),
+normalized manifest scanners (`src/core/scanners.ts`) for package.json,
+package-lock.json, requirements.txt and poetry.lock, registry/OSV
+adapters with an on-disk cache and offline fixture mode
+(`src/core/adapters.ts`, `src/core/live.ts`, `src/core/cache.ts`,
+`src/core/caching.ts`), the changelog diff engine
+(`src/core/changelog.ts`), the risk scorer (`src/core/risk.ts`) and
+reason capture with lint (`src/core/reasons.ts`, `src/cli/main.ts`).
+Bump planner, audit gate and viewer land in subsequent steps.
 
 ## Data sources, cache and offline mode
 
@@ -150,6 +154,44 @@ const assessment = scoreRisk({
 - `scoreRiskFromDiff` pulls the breaking count straight from a
   `ChangelogDiff`; a missing changelog counts as zero breaking entries.
 - The score is clamped to [0, 100] and rounded to one decimal.
+
+## Reason capture
+
+Every pin should carry a reason. `src/core/reasons.ts` enforces this:
+
+```ts
+import { recordPin, lintReasons, assertValidReason } from './src/core/reasons.ts';
+
+recordPin({ pkg: 'lodash', version: '4.17.21', reason: 'transitive of webpack' });
+// -> a `pin` ledger event with the reason attached
+
+const result = lintReasons(ledger, { minLength: 8 });
+// result.findings: [{ kind: 'missing-reason' | 'weak-reason', pkg, version, message }]
+// result.hasUnexplainedPins: true when any pin lacks a meaningful reason
+```
+
+- `assertValidReason` rejects reasons shorter than `minLength` (default 8
+  chars) with a `ReasonError`, so a bad reason never touches the ledger.
+- `lintReasons` flags two finding kinds: `missing-reason` (a pin event with
+  no reason) and `weak-reason` (a reason shorter than the minimum).
+
+### CLI
+
+```bash
+npm run build
+node dist/src/cli/main.js pin add lodash --pin-version 4.17.21 \
+  --reason "Transitive of webpack; pinned for reproducible builds"
+node dist/src/cli/main.js pin lint          # exit 1 when unexplained pins exist
+```
+
+- `pin add <pkg> --pin-version <ver> --reason <text>` appends a `pin` event
+  (optional `--ecosystem`, `--ts`); the reason is validated before anything
+  is written.
+- `pin lint [--min-length N]` prints one line per finding and exits 1 when
+  any pin is unexplained — ready to use as a CI gate.
+- Global `--json` emits newline-delimited JSON events (pin events, findings
+  or `{ type: 'error', message }`) for editors, CI and plugin hosts;
+  `--ledger <path>` overrides the default `.depledger/ledger.jsonl`.
 
 ## Ledger format
 
