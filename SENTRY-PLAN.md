@@ -32,7 +32,7 @@ Core lives in `src/core` as a pure library with zero DOM, zero `vscode`, zero fi
 
 ## Steps
 - [x] 1. Scaffold the repo: `npm init -y`, TypeScript ESM, vitest, eslint, tsconfig, and `src/core` / `src/cli` / `src/web` layout with a passing smoke test plus `npm test` and `npm run lint` scripts — verify with `npm test && npm run lint`.
-- [ ] 2. Implement the append-only ledger store (JSONL events + derived index) with add/replay/serialize and schema validation — verify with `npx vitest run test/ledger.test.ts` including a corrupt-line case.
+- [x] 2. Implement the append-only ledger store (JSONL events + derived index) with add/replay/serialize and schema validation — verify with `npx vitest run test/ledger.test.ts` including a corrupt-line case.
 - [ ] 3. Write manifest scanners for package.json + package-lock.json and requirements.txt / poetry.lock that emit normalized pins — verify with `npx vitest run test/scanners.test.ts` against committed fixtures.
 - [ ] 4. Add registry and OSV advisory adapters behind a `DataSource` interface with an on-disk cache and `--offline` fixture mode — verify with `npx vitest run test/adapters.test.ts` (no live network in tests).
 - [ ] 5. Build the changelog diff engine: fetch or read CHANGELOG / compare data between two versions and classify entries as breaking / feat / fix / security — verify with `npx vitest run test/changelog.test.ts`.
