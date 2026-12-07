@@ -29,16 +29,20 @@ module.exports = {
       comment:
         'src/core must not import browser/DOM modules (window, document, ' +
         'canvas, ...) or any npm package. Only node: builtins and relative ' +
-        'imports are allowed. depcruise strips the node: prefix when ' +
-        'resolving, so the builtin names are listed explicitly.',
+        'imports are allowed. depcruise resolves relative imports to ' +
+        'project-relative paths (src/core/...) and strips the node: prefix ' +
+        'from builtins (e.g. fs/promises), so both forms are allow-listed ' +
+        'here; anything else (npm packages resolving under node_modules/, ' +
+        'DOM globals, vscode) is a violation.',
       severity: 'error',
       from: { path: '^src/core' },
       to: {
         pathNot:
-          '^(\\.{1,2}/|fs|path|os|util|crypto|stream|events|buffer|url|' +
+          '^(src/core/|node:|fs|path|os|util|crypto|stream|events|buffer|url|' +
           'child_process|readline|tty|zlib|assert|process|worker_threads|' +
           'timers|querystring|string_decoder|net|dns|http|https|async_hooks|' +
-          'perf_hooks|module|constants|inspector|dgram|cluster|vm|v8)$',
+          'perf_hooks|module|constants|inspector|dgram|cluster|vm|v8|' +
+          'string_decoder|diagnostics_channel|sea|sqlite)',
       },
     },
     {
